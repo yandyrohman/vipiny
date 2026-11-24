@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vipiny
+Comment=VPN pribadi di VPS DigitalOcean atau Vultr
+Exec=@EXEC@
+Icon=io.github.yandyrohman.Vipiny
+Terminal=false
+Categories=Network;GTK;
+Keywords=vpn;openvpn;vps;digitalocean;vultr;
+StartupNotify=true

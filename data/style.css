@@ -1,0 +1,26 @@
+.vpn-card {
+  padding: 18px 20px;
+}
+.vpn-state {
+  font-size: 0.8em;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--success-color, #26a269);
+}
+.vpn-timer {
+  font-size: 2.6em;
+  font-weight: 300;
+  font-feature-settings: "tnum";
+}
+.step-num {
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 999px;
+  background: alpha(currentColor, 0.1);
+  font-weight: 700;
+  font-size: 0.85em;
+}
+.log-view {
+  padding: 8px;
+  font-size: 0.85em;
+}
