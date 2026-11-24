@@ -20,7 +20,7 @@ dengan satu klik supaya tagihan berhenti.
 - Timer lama koneksi, total download/upload dan kecepatan saat ini.
 - Per VPS: lama jalan, perkiraan biaya sejauh ini, total bandwidth yang sudah terpakai.
 - Ikon di top bar: hubungkan/putuskan tanpa membuka jendela.
-- Hanya VPS buatan Vipiny yang ditampilkan (tag `vipiny` + nama `vipiny-…`). VPS lain di
+- Hanya VPS buatan Vipiny yang ditampilkan (tag `vipiny`; namanya acak dua kata, mis. `mawar-merah`). VPS lain di
   akunmu tidak pernah ditampilkan atau disentuh.
 
 ## Install

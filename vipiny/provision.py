@@ -1,12 +1,13 @@
 """Create a server, wait for it to boot, install OpenVPN over SSH, save the profile."""
 
 import os
+import random
 import socket
 import subprocess
 import time
 
 from . import store
-from .providers import NAME_PREFIX, ApiError
+from .providers import ApiError
 
 SCRIPT = os.path.join(os.path.dirname(__file__), "install-openvpn.sh")
 
@@ -15,8 +16,30 @@ class Cancelled(Exception):
     pass
 
 
-def new_name(region_id):
-    return f"{NAME_PREFIX}{region_id}-{time.strftime('%m%d-%H%M%S')}"
+NOUNS = (
+    "mawar", "melati", "anggrek", "kenanga", "cempaka", "teratai", "kamboja", "dahlia",
+    "elang", "rajawali", "merpati", "kenari", "cendrawasih", "kutilang", "camar", "jalak",
+    "harimau", "macan", "kancil", "rusa", "banteng", "badak", "gajah", "lumba",
+    "gunung", "bukit", "lembah", "samudra", "pantai", "danau", "sungai", "telaga",
+    "bintang", "bulan", "mentari", "pelangi", "awan", "embun", "petir", "angin",
+    "kopi", "kelapa", "mangga", "durian", "salak", "manggis", "nangka", "jeruk",
+)
+ADJECTIVES = (
+    "merah", "biru", "hijau", "kuning", "ungu", "jingga", "putih", "hitam",
+    "emas", "perak", "kelabu", "nila", "lembayung", "zamrud", "mutiara", "tembaga",
+    "gagah", "lincah", "riang", "tenang", "sakti", "cerdik", "berani", "setia",
+    "senja", "fajar", "malam", "pagi", "terang", "teduh", "sejuk", "hangat",
+)
+
+
+def new_name(taken=()):
+    """A random two-word name like ``mawar-merah`` that isn't in ``taken``."""
+    taken = set(taken)
+    for _ in range(200):
+        name = f"{random.choice(NOUNS)}-{random.choice(ADJECTIVES)}"
+        if name not in taken:
+            return name
+    return f"{name}-{random.randint(2, 99)}"
 
 
 def ssh_cmd(key, ip):
@@ -33,7 +56,11 @@ def create(provider, region_id, size_id, step, cancelled=lambda: False):
     step("Menyiapkan SSH key")
     key_id = provider.ensure_ssh_key(store.ssh_public_key(), f"vipiny-{socket.gethostname()}")
     step("Membuat VPS")
-    server = provider.create_server(new_name(region_id), region_id, size_id, key_id)
+    try:
+        taken = [s.name for s in provider.list_servers()]
+    except ApiError:
+        taken = []
+    server = provider.create_server(new_name(taken), region_id, size_id, key_id)
     store.set_server_meta(server.key, created_by_app=True, region=region_id, size=size_id)
     step("Menunggu VPS menyala")
     deadline = time.time() + 600

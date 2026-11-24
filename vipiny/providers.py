@@ -1,8 +1,8 @@
 """Cloud provider clients (DigitalOcean, Vultr) using only the standard library.
 
-Every server Vipiny creates gets the tag ``vipiny`` and a name starting with
-``vipiny-``; listing filters on both so existing servers in the account are
-never shown or touched.
+Every server Vipiny creates gets the tag ``vipiny`` and a random two-word name
+(e.g. ``mawar-merah``); listing filters on the tag so other servers in the
+account are never shown or touched.
 """
 
 import json
@@ -12,7 +12,6 @@ import urllib.parse
 import urllib.request
 
 TAG = "vipiny"
-NAME_PREFIX = "vipiny-"
 USER_AGENT = "vipiny/0.1"
 
 # DigitalOcean regions don't carry a country code in the API.
@@ -120,6 +119,7 @@ class Provider:
     def create_server(self, name, region_id, size_id, ssh_key_id): ...
     def get_server(self, server_id): ...
     def list_servers(self): ...
+    def rename_server(self, server_id, name): ...
     def delete_server(self, server_id): ...
 
 
@@ -205,8 +205,10 @@ class DigitalOcean(Provider):
 
     def list_servers(self):
         data = self._request("GET", "/droplets", query={"tag_name": TAG, "per_page": 200})
-        return [self._server(d) for d in data["droplets"]
-                if d["name"].startswith(NAME_PREFIX)]
+        return [self._server(d) for d in data["droplets"] if TAG in (d.get("tags") or [])]
+
+    def rename_server(self, server_id, name):
+        self._request("POST", f"/droplets/{server_id}/actions", {"type": "rename", "name": name})
 
     def delete_server(self, server_id):
         self._request("DELETE", f"/droplets/{server_id}")
@@ -305,8 +307,10 @@ class Vultr(Provider):
     def list_servers(self):
         data = self._request("GET", "/instances", query={"tag": TAG, "per_page": 500})
         return self._with_price([self._server(d) for d in data["instances"]
-                                 if d["label"].startswith(NAME_PREFIX)
-                                 and TAG in (d.get("tags") or [])])
+                                 if TAG in (d.get("tags") or [])])
+
+    def rename_server(self, server_id, name):
+        self._request("PATCH", f"/instances/{server_id}", {"label": name})
 
     def delete_server(self, server_id):
         self._request("DELETE", f"/instances/{server_id}")

@@ -332,7 +332,7 @@ class VipinyApp(Adw.Application):
             self.busy.pop(key, None)
             self._set_connected(key, iface)
             s = self.server(key)
-            self.notify_desktop("VPN terhubung", s.region.city if s else key)
+            self.notify_desktop("VPN terhubung", f"{s.name} · {s.region.city}" if s else key)
 
         def failed(e):
             self.busy.pop(key, None)
@@ -402,7 +402,7 @@ class VipinyApp(Adw.Application):
             self.servers = [x for x in self.servers if x.key != key]
             self.jobs = [j for j in self.jobs if j.key != key]
             self.changed()
-            self.toast(f"VPS {s.region.city if s else key} dihapus")
+            self.toast(f"VPS {s.name if s else key} dihapus")
             self.refresh_servers()
 
         def failed(e):
@@ -471,7 +471,7 @@ class VipinyApp(Adw.Application):
         if info:
             key, elapsed, rx, tx, *_ = info
             s = self.server(key)
-            where = s.region.city if s else "VPN"
+            where = s.name if s else "VPN"
             self.tray.set_icon("vipiny-panel-connected")
             self.tray.set_tooltip(f"Terhubung ke {where} · {fmt_duration(elapsed, True)}"
                                   f" · ↓ {fmt_bytes(rx)} ↑ {fmt_bytes(tx)}")
@@ -483,7 +483,7 @@ class VipinyApp(Adw.Application):
         items = [{"label": "Buka Vipiny", "callback": self.present_window}, None]
         if info:
             s = self.server(info[0])
-            items.append({"label": f"Terhubung: {s.region.city if s else info[0]}",
+            items.append({"label": f"Terhubung: {f'{s.name} ({s.region.city})' if s else info[0]}",
                           "enabled": False, "callback": lambda: None})
             items.append({"label": "Putuskan VPN", "callback": self.disconnect_vpn})
         else:
@@ -493,7 +493,7 @@ class VipinyApp(Adw.Application):
                 items.append({"label": "Belum ada VPN siap", "enabled": False,
                               "callback": lambda: None})
             for s in ready[:8]:
-                items.append({"label": f"Hubungkan ke {s.region.city}",
+                items.append({"label": f"Hubungkan ke {s.name} ({s.region.city})",
                               "enabled": s.key not in self.busy,
                               "callback": lambda k=s.key: self.connect_vpn(k)})
         items += [None, {"label": "Keluar", "callback": self.quit_app}]
@@ -612,7 +612,7 @@ class MainWindow(Adw.ApplicationWindow):
             s = self.app.server(key)
             busy = self.app.busy.get(key)
             self.card_state.set_label("MEMUTUSKAN…" if busy == "disconnecting" else "TERHUBUNG")
-            self.card_where.set_label(f"{flag(s.region.country)} {s.region.city}" if s else key)
+            self.card_where.set_label(f"{flag(s.region.country)} {s.name} · {s.region.city}" if s else key)
             self.card_timer.set_label(fmt_duration(elapsed, clock=True))
             self.card_rx[0].set_label(fmt_bytes(rx))
             self.card_rx[1].set_label(f"{fmt_bytes(rxs)}/s")
@@ -629,7 +629,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.refresh_btn.set_visible(not on)
 
     def _subtitle(self, s):
-        parts = [self.app.providers[s.provider].name if s.provider in self.app.providers
+        parts = [s.region.city,
+                 self.app.providers[s.provider].name if s.provider in self.app.providers
                  else s.provider, s.size]
         if s.ip:
             parts.append(s.ip)
@@ -689,7 +690,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.update_live()
 
     def _server_row(self, s):
-        row = Adw.ActionRow(title=f"{flag(s.region.country)} {s.region.city}",
+        row = Adw.ActionRow(title=f"{flag(s.region.country)} {s.name}",
                             subtitle_lines=3)
         self.rows.append((row, s))
         busy = self.app.busy.get(s.key)
