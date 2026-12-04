@@ -20,6 +20,9 @@ dengan satu klik supaya tagihan berhenti.
 - Timer lama koneksi, total download/upload dan kecepatan saat ini.
 - Per VPS: lama jalan, perkiraan biaya sejauh ini, total bandwidth yang sudah terpakai.
 - Ikon di top bar: hubungkan/putuskan tanpa membuka jendela.
+- **Buka Browser VPN**: buka Google Chrome yang lewat VPS itu, tanpa menghubungkan VPN untuk
+  seluruh laptop. Hanya Chrome tersebut yang memakai IP VPS; aplikasi lain dan Chrome biasa
+  tetap pakai internet biasa. Bisa dibuka beberapa sekaligus lewat VPS yang berbeda.
 - Hanya VPS buatan Vipiny yang ditampilkan (tag `vipiny`; namanya acak dua kata, mis. `mawar-merah`). VPS lain di
   akunmu tidak pernah ditampilkan atau disentuh.
 
@@ -77,6 +80,22 @@ Langkah ini juga ada di dalam aplikasi: menu ☰ → **Akun API** → **Cara men
 4. Profil `.ovpn` disimpan di `~/.config/vipiny/servers/` dan diimpor ke NetworkManager
    sebagai koneksi `vipiny-<provider>-<id>`.
 5. Bandwidth dihitung dari counter interface tunnel; timer dari waktu tersambung.
+
+### Browser VPN
+
+Tombol **Buka Browser VPN** tidak memakai OpenVPN. Vipiny membuka tunnel SSH (SOCKS5) ke VPS
+dengan SSH key-nya sendiri di port lokal acak, lalu menjalankan Chrome (kalau tidak ada:
+Microsoft Edge, lalu Chromium) dengan profil terpisah di `~/.config/vipiny/browser/<server>`:
+
+- `--proxy-server=socks5://127.0.0.1:<port>`: semua halaman lewat VPS.
+- `--host-resolver-rules`: DNS tidak pernah di-resolve di laptop, ikut lewat VPS.
+- `--disable-quic`: QUIC (UDP) tidak bisa lewat SOCKS, jadi dimatikan.
+- Preferensi profil `webrtc.ip_handling_policy = disable_non_proxied_udp`: WebRTC tidak bisa
+  membocorkan IP asli. Diatur di profil ini saja, bukan policy, jadi Chrome biasa tidak berubah.
+
+Kalau tunnel putus, Chrome itu tidak bisa membuka apa pun (tidak pernah jatuh ke koneksi
+langsung) dan Vipiny menyambungkan tunnel lagi. Tutup Chrome-nya, tunnel ikut ditutup. Profil
+(login, cookie) tetap tersimpan sampai VPS-nya dihapus.
 
 <p align="center"><img src="docs/progress.png" width="360" alt="Progres pembuatan VPN"></p>
 

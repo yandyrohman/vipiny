@@ -10,7 +10,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import provision, store, vpn  # noqa: E402
+from . import browser, provision, store, vpn  # noqa: E402
 from .providers import PROVIDERS, ApiError  # noqa: E402
 from .tray import Tray  # noqa: E402
 
@@ -118,6 +118,8 @@ class VipinyApp(Adw.Application):
         self.jobs = []
         self.active = None          # key of active Vipiny connection
         self.busy = {}              # key -> "connecting" | "disconnecting" | "deleting"
+        self.browsers = {}          # key -> browser.Session going through that server
+        self.opening = set()        # keys whose browser is being opened
         self.iface = None
         self.last = None            # (time, rx, tx) for speed
         self.speed = (0, 0)
@@ -165,6 +167,8 @@ class VipinyApp(Adw.Application):
     def quit_app(self):
         if self.tray:
             self.tray.stop()
+        for sess in list(self.browsers.values()):
+            sess.close()
         self.quit()
 
     # ---- providers & servers ---------------------------------------------
@@ -197,6 +201,7 @@ class VipinyApp(Adw.Application):
                 if prov in self.providers and prov not in self.server_errors \
                         and key not in known and not any(j.key == key for j in self.jobs
                                                          if j.state == "running"):
+                    self.close_browser(key)
                     vpn.remove_profile(key)
                     store.drop_server(key)
             self.changed()
@@ -387,7 +392,11 @@ class VipinyApp(Adw.Application):
                 j.cancel = True
         self.changed()
 
+        sess = self.browsers.pop(key, None)
+
         def work():
+            if sess:
+                sess.close()
             if self.active == key:
                 vpn.disconnect(key)
             vpn.remove_profile(key)
@@ -411,6 +420,51 @@ class VipinyApp(Adw.Application):
             self.toast(f"Gagal menghapus: {e}")
 
         run_async(work, done, failed)
+
+    # ---- browser through one server -------------------------------------------
+
+    def open_browser(self, key):
+        """Chrome that alone goes through this server; the system connection is untouched."""
+        sess = self.browsers.get(key)
+        if sess and sess.alive():
+            sess.new_window()
+            return
+        s = self.server(key)
+        if not s or not s.ip or key in self.opening:
+            return
+        self.opening.add(key)
+        self.changed()
+
+        def ended(sess):
+            def ui():
+                if self.browsers.get(key) is sess:
+                    del self.browsers[key]
+                    self.changed()
+            GLib.idle_add(ui)
+
+        def work():
+            sess = browser.Session(key, s.ip, ended)
+            sess.start()
+            return sess
+
+        def done(sess):
+            self.opening.discard(key)
+            self.browsers[key] = sess
+            self.changed()
+            self.toast(f"{sess.browser_name} dibuka lewat {s.name}. "
+                       "Hanya browser itu yang memakai VPN.")
+
+        def failed(e):
+            self.opening.discard(key)
+            self.changed()
+            self.toast(f"Gagal membuka browser VPN: {e}")
+
+        run_async(work, done, failed)
+
+    def close_browser(self, key):
+        sess = self.browsers.pop(key, None)
+        if sess:
+            run_async(sess.close)  # waits for the browser to exit: keep it off the UI thread
 
     # ---- live status ---------------------------------------------------------
 
@@ -644,6 +698,8 @@ class MainWindow(Adw.ApplicationWindow):
             used += self.app.last[1] + self.app.last[2]
         if used:
             parts.append(f"terpakai {fmt_bytes(used)}")
+        if s.key in self.app.browsers:
+            parts.insert(0, "Browser VPN terbuka")
         return " · ".join(parts)
 
     def rebuild(self):
@@ -715,14 +771,14 @@ class MainWindow(Adw.ApplicationWindow):
             b = Gtk.Button(label="Putuskan", valign=Gtk.Align.CENTER,
                            css_classes=["destructive-action"])
             b.connect("clicked", lambda *_: self.app.disconnect_vpn(s.key))
-            row.add_suffix(b)
+            row.add_suffix(self._with_browser_button(b, s))
         elif s.status != "active":
             row.add_suffix(Gtk.Label(label=s.status, css_classes=["dim-label", "caption"]))
         elif ready:
             b = Gtk.Button(label="Hubungkan", valign=Gtk.Align.CENTER,
                            css_classes=["suggested-action"])
             b.connect("clicked", lambda *_: self.app.connect_vpn(s.key))
-            row.add_suffix(b)
+            row.add_suffix(self._with_browser_button(b, s))
         else:
             b = Gtk.Button(label="Pasang VPN", valign=Gtk.Align.CENTER,
                            tooltip_text="OpenVPN belum terpasang di VPS ini")
@@ -735,6 +791,21 @@ class MainWindow(Adw.ApplicationWindow):
             d.connect("clicked", lambda *_: self.confirm_delete(s))
             row.add_suffix(d)
         return row
+
+    def _with_browser_button(self, main_btn, s):
+        """The row's main button with "Buka Browser VPN" under it, same width."""
+        opening = s.key in self.app.opening
+        b = Gtk.Button(label="Membuka…" if opening else "Buka Browser VPN",
+                       sensitive=not opening,
+                       tooltip_text="Buka Chrome yang lewat VPS ini. Hanya browser itu yang "
+                                    "memakai VPN, aplikasi lain tetap pakai internet biasa.")
+        b.connect("clicked", lambda *_: self.app.open_browser(s.key))
+        main_btn.set_valign(Gtk.Align.FILL)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, homogeneous=True,
+                      valign=Gtk.Align.CENTER, margin_top=8, margin_bottom=8)
+        box.append(main_btn)
+        box.append(b)
+        return box
 
     def _reinstall(self, key):
         job = self.app.reinstall(key)

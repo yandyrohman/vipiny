@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import threading
@@ -128,6 +129,8 @@ def drop_server(key):
             os.remove(server_path(key, suffix))
         except FileNotFoundError:
             pass
+    # Profile of the browser that went through this server (see browser.py).
+    shutil.rmtree(os.path.join(CONFIG_DIR, "browser", key), ignore_errors=True)
 
 
 def server_path(key, suffix):
