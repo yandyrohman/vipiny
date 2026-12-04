@@ -40,10 +40,16 @@ class BrowserError(Exception):
     pass
 
 
+# System locations come before $PATH, so a same-named wrapper script earlier in $PATH
+# (one that ignores our switches or exits at once) is never picked over the real browser.
+SYSTEM_PATH = "/usr/bin:/bin:/usr/local/bin:/snap/bin:/var/lib/flatpak/exports/bin"
+
+
 def find_browser():
     """(path, name) of the first installed browser, or None."""
+    search = SYSTEM_PATH + os.pathsep + os.environ.get("PATH", "")
     for cmd, name in BROWSERS:
-        path = shutil.which(cmd)
+        path = shutil.which(cmd, path=search)
         if path:
             return path, name
     return None
@@ -181,15 +187,30 @@ class Session:
                 time.sleep(0.1)
         _prepare_profile(self.profile)
         self._start_tunnel()
+        log_path = os.path.join(self.profile, "vipiny-browser.log")
         try:
-            self.browser = subprocess.Popen(self._args(), stdin=subprocess.DEVNULL,
-                                            stdout=subprocess.DEVNULL,
-                                            stderr=subprocess.DEVNULL,
-                                            start_new_session=True)
+            with open(log_path, "wb") as log:
+                self.browser = subprocess.Popen(self._args(), stdin=subprocess.DEVNULL,
+                                                stdout=log, stderr=log,
+                                                start_new_session=True)
         except OSError as e:
             _stop(self.tunnel)
             raise BrowserError(f"Gagal membuka {self.browser_name}: {e}") from None
-        threading.Thread(target=self._watch, daemon=True).start()
+        # No other browser runs on this profile (see above), so one that exits right
+        # away did not open a window: say so instead of failing silently.
+        try:
+            code = self.browser.wait(3)
+        except subprocess.TimeoutExpired:
+            threading.Thread(target=self._watch, daemon=True).start()
+            return
+        _stop(self.tunnel)
+        try:
+            with open(log_path, errors="replace") as f:
+                tail = [ln.strip() for ln in f if ln.strip()][-1:]
+        except OSError:
+            tail = []
+        raise BrowserError(f"{self.browser_name} ({self.exe}) langsung tertutup "
+                           f"(kode {code}){': ' + tail[0] if tail else ''}")
 
     def new_window(self):
         """Another window in the running browser (it hands off and exits at once)."""
